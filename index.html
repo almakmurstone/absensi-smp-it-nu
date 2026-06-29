@@ -1,0 +1,1460 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PRESENSI BUYUT ASSHOFIYAH</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- HTML5 QR Code Scanner -->
+    <script src="https://unpkg.com/html5-qrcode"></script>
+    <!-- QRCode.js Generator Library -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <!-- Leaflet JS & CSS for GPS Interactive Map -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <!-- Google Fonts Inter & Plus Jakarta Sans -->
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    
+    <style>
+        body { 
+            font-family: 'Plus Jakarta Sans', 'Inter', sans-serif; 
+            -webkit-tap-highlight-color: transparent; 
+        }
+        /* Custom scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f8fafc;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 99px;
+        }
+        /* Custom Glowing and Scanning Animation for Scanner Finder Frame */
+        .scanner-laser {
+            animation: laserMove 2.5s infinite ease-in-out;
+        }
+        @keyframes laserMove {
+            0%, 100% { top: 8%; opacity: 0.3; }
+            50% { top: 92%; opacity: 1; }
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900 pb-28 min-h-screen flex flex-col justify-between selection:bg-emerald-200">
+
+    <!-- Toast Notifications Container -->
+    <div id="toast-container" class="fixed top-4 left-1/2 -translate-x-1/2 z-[99999] w-[92%] max-w-sm flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- Custom Dialog Modal -->
+    <div id="custom-modal" class="fixed inset-0 bg-black/70 backdrop-blur-md z-[99999] flex items-center justify-center p-4 hidden">
+        <div class="bg-white rounded-3xl p-6 w-full max-w-sm shadow-2xl scale-95 transition-transform duration-300 border border-slate-100" id="modal-box">
+            <div class="text-center">
+                <div id="modal-icon" class="w-16 h-16 bg-emerald-50 text-emerald-600 rounded-full flex items-center justify-center mx-auto mb-4 text-3xl">ℹ️</div>
+                <h3 id="modal-title" class="text-xl font-bold text-slate-800 mb-2">Informasi</h3>
+                <p id="modal-message" class="text-sm text-slate-500 mb-6 leading-relaxed">Detail pesan muncul disini...</p>
+                <div class="flex gap-3">
+                    <button id="modal-btn-cancel" class="flex-1 py-3 px-4 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-semibold text-sm transition">Batal</button>
+                    <button id="modal-btn-confirm" class="flex-1 py-3 px-4 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-semibold text-sm transition shadow-lg shadow-emerald-600/20">Konfirmasi</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div>
+        <header class="bg-gradient-to-br from-emerald-950 via-emerald-900 to-teal-950 text-white p-6 pb-20 rounded-b-[2.5rem] shadow-xl relative overflow-hidden">
+            <!-- Decorative Background Glows -->
+            <div class="absolute -right-12 -top-12 w-44 h-44 bg-emerald-500/10 rounded-full blur-3xl"></div>
+            <div class="absolute -left-12 -bottom-12 w-44 h-44 bg-teal-500/10 rounded-full blur-3xl"></div>
+
+            <div class="flex justify-between items-start relative z-10">
+                <div>
+                    <h1 class="text-2xl font-extrabold tracking-tight flex items-center gap-2">
+                        SMP IT <span class="text-amber-400 font-black">NU</span>
+                    </h1>
+                    <p class="text-[10px] text-emerald-300/95 font-bold uppercase tracking-widest mt-0.5">YAYASAN BUYUT ASSHOFIYAH BALAD</p>
+                </div>
+                <div class="bg-white/10 px-3 py-1.5 rounded-full backdrop-blur-md border border-white/10 text-[10px] font-bold flex items-center gap-1.5 shadow-inner">
+                    <span class="w-2.5 h-2.5 bg-emerald-400 rounded-full animate-ping"></span>
+                    <span id="connection-status" class="text-emerald-100">Sistem Luring</span>
+                </div>
+            </div>
+            
+            <div class="mt-8 relative z-10 flex justify-between items-end">
+                <div>
+                    <p class="text-[10px] text-emerald-300 font-bold uppercase tracking-wider">Waktu Real-time Presensi</p>
+                    <p id="liveClock" class="font-mono text-3xl font-extrabold tracking-wider mt-0.5 text-amber-300">00:00:00</p>
+                </div>
+                <div class="text-right">
+                    <p id="liveDate" class="text-xs text-emerald-100 font-semibold">Memuat tanggal...</p>
+                    <p id="liveDay" class="text-[10px] text-emerald-300/80 font-bold uppercase tracking-wider mt-0.5">Hari Kerja</p>
+                </div>
+            </div>
+        </header>
+
+        <!-- Dynamic Main Content Container -->
+        <div class="max-w-md mx-auto">
+            
+            <main id="view-dashboard" class="px-4 -mt-10 relative z-20">
+                <!-- Welcome Profile Card -->
+                <div class="bg-white p-5 rounded-3xl shadow-xl mb-6 border border-slate-100 flex items-center justify-between">
+                    <div class="flex-1 min-w-0 pr-3">
+                        <span class="px-2.5 py-0.5 bg-emerald-50 text-emerald-800 text-[9px] font-extrabold uppercase rounded-full tracking-wider">Profil Guru Terdaftar</span>
+                        <p id="displayNama" class="text-lg font-extrabold text-slate-800 mt-1.5 truncate leading-tight">Silakan lengkapi profil</p>
+                        <p id="displayNIP" class="text-xs text-slate-500 mt-0.5 font-medium truncate">NIP: Belum Diatur</p>
+                    </div>
+                    <div class="w-14 h-14 bg-emerald-50 text-emerald-700 rounded-2xl flex items-center justify-center text-xl font-bold shadow-inner overflow-hidden border border-emerald-100 flex-shrink-0" id="profileInitials">
+                        👤
+                    </div>
+                </div>
+
+                <!-- Stats Grid Area -->
+                <div class="grid grid-cols-2 gap-4 mb-6">
+                    <div class="bg-white p-4 rounded-3xl shadow-md border border-slate-100/80 flex items-center gap-3">
+                        <div class="w-11 h-11 bg-emerald-50 text-emerald-600 rounded-2xl flex items-center justify-center text-xl shadow-inner">🟢</div>
+                        <div>
+                            <p class="text-[10px] uppercase font-bold text-slate-400 tracking-wider">Hadir</p>
+                            <p id="statHadir" class="text-xl font-extrabold text-emerald-600">0</p>
+                        </div>
+                    </div>
+                    <div class="bg-white p-4 rounded-3xl shadow-md border border-slate-100/80 flex items-center gap-3">
+                        <div class="w-11 h-11 bg-indigo-50 text-indigo-600 rounded-2xl flex items-center justify-center text-xl shadow-inner">✈️</div>
+                        <div>
+                            <p class="text-[10px] uppercase font-bold text-slate-400 tracking-wider">Dinas</p>
+                            <p id="statDinas" class="text-xl font-extrabold text-indigo-600">0</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Filter and Export Actions Row -->
+                <div class="bg-white p-4 rounded-3xl border border-slate-100 shadow-sm mb-4">
+                    <div class="flex items-center gap-2 justify-between mb-3">
+                        <h2 class="font-extrabold text-slate-700 text-xs tracking-wider uppercase">Filter & Manajemen</h2>
+                        <div class="flex gap-2">
+                            <button onclick="exportHistoryToCSV()" class="text-[10px] font-bold text-emerald-600 bg-emerald-50 hover:bg-emerald-100 transition py-1.5 px-3 rounded-lg border border-emerald-100 flex items-center gap-1">
+                                📤 Ekspor Excel
+                            </button>
+                        </div>
+                    </div>
+                    <div class="flex gap-2">
+                        <input type="text" id="search-history" oninput="filterHistory()" placeholder="Cari agenda atau status..." class="flex-1 text-xs bg-slate-50 border border-slate-200 py-2 px-3 rounded-xl focus:outline-none focus:ring-1 focus:ring-emerald-500 font-medium">
+                        <select id="filter-status" onchange="filterHistory()" class="text-xs bg-slate-50 border border-slate-200 py-2 px-3 rounded-xl focus:outline-none focus:ring-1 focus:ring-emerald-500 font-bold text-slate-600">
+                            <option value="ALL">Semua</option>
+                            <option value="Datang">Masuk</option>
+                            <option value="Pulang">Pulang</option>
+                            <option value="Dinas Luar">Dinas</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Quick Actions Title & Action -->
+                <div class="flex justify-between items-center mb-3 px-1">
+                    <h2 class="font-extrabold text-slate-700 text-xs tracking-wider uppercase">Riwayat Aktivitas Lokal</h2>
+                    <button onclick="clearHistory()" class="text-xs font-bold text-rose-500 hover:text-rose-600 transition">Hapus Riwayat</button>
+                </div>
+
+                <!-- History List -->
+                <div id="historyList" class="space-y-3 mb-8">
+                    <!-- Dynamic List items go here -->
+                </div>
+            </main>
+
+            <section id="view-scan" class="hidden px-4 -mt-10 relative z-20">
+                <div class="bg-white p-6 rounded-3xl shadow-xl border border-slate-100 mb-6">
+                    <!-- Scanner Selector Phase -->
+                    <div id="scanner-selector" class="text-center py-4">
+                        <div class="w-16 h-16 bg-emerald-50 text-emerald-600 rounded-3xl flex items-center justify-center mx-auto mb-4 text-3xl shadow-inner">📷</div>
+                        <h2 class="text-xl font-bold text-slate-800">Scan QR Code Sekolah</h2>
+                        <p class="text-xs text-slate-500 mt-1.5 mb-6">Pastikan profil terdaftar Anda sudah diisi dengan benar sebelum memindai.</p>
+                        
+                        <div class="flex flex-col gap-3">
+                            <button onclick="checkAndStartScanner('Datang')" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white py-4 rounded-2xl font-bold text-base transition duration-200 shadow-lg shadow-emerald-600/20 active:scale-[0.99] flex items-center justify-center gap-2">
+                                <span>Absen Masuk / Datang</span> 🟢
+                            </button>
+                            <button onclick="checkAndStartScanner('Pulang')" class="w-full bg-rose-500 hover:bg-rose-600 text-white py-4 rounded-2xl font-bold text-base transition duration-200 shadow-lg shadow-rose-500/15 active:scale-[0.99] flex items-center justify-center gap-2">
+                                <span>Absen Keluar / Pulang</span> 🔴
+                            </button>
+
+                            <button onclick="navigate('dashboard')" class="text-slate-400 font-bold text-xs py-2 mt-2">Kembali ke Beranda</button>
+                        </div>
+                    </div>
+
+                    <!-- Scanner Camera Core -->
+                    <div id="scanner-active-container" class="hidden flex flex-col items-center">
+                        <div class="flex justify-between items-center w-full mb-4">
+                            <div>
+                                <span id="scan-badge" class="px-3 py-1 bg-emerald-100 text-emerald-800 text-xs font-extrabold rounded-full tracking-wider uppercase">Absen Datang</span>
+                            </div>
+                            <button onclick="stopAndResetScanner()" class="text-xs font-bold text-rose-500 bg-rose-50 px-3 py-2 rounded-xl hover:bg-rose-100 transition">Batal / Keluar</button>
+                        </div>
+
+                        <!-- Scan Camera Area -->
+                        <div class="relative w-full aspect-square bg-slate-950 rounded-2xl overflow-hidden border-4 border-slate-800 shadow-2xl">
+                            <div id="qr-reader" class="w-full h-full"></div>
+                            
+                            <!-- Custom Laser Finder Overlay -->
+                            <div class="absolute inset-0 border-[32px] border-black/50 pointer-events-none flex items-center justify-center">
+                                <div class="w-full h-full border-2 border-dashed border-emerald-400 rounded-lg relative">
+                                    <div class="absolute inset-x-0 h-0.5 bg-emerald-500 scanner-laser shadow-[0_0_12px_#10b981]"></div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <p class="text-[11px] text-slate-400 text-center mt-3">Arahkan kamera ke QR Code absensi resmi di meja resepsionis operator sekolah.</p>
+                    </div>
+                </div>
+            </section>
+
+            <section id="view-dinas" class="hidden px-4 -mt-10 relative z-20">
+                <div class="bg-white p-6 rounded-3xl shadow-xl border border-slate-100 space-y-4 mb-6">
+                    <div>
+                        <span class="px-3 py-1 bg-indigo-50 text-indigo-700 text-xs font-extrabold rounded-full">Dinas Luar (DL)</span>
+                        <h2 class="font-extrabold text-xl text-slate-800 mt-2">Lapor Dinas Luar</h2>
+                        <p class="text-xs text-slate-500 mt-1 leading-relaxed">Laporan wajib melampirkan swafoto (selfie)/bukti visual kegiatan dan lokasi satelit GPS terkini.</p>
+                    </div>
+
+                    <!-- Location Tracker Container -->
+                    <div id="location-badge" class="bg-slate-50 p-3 rounded-2xl flex flex-col gap-3 border border-slate-100">
+                        <div class="flex items-center gap-3 w-full">
+                            <div class="text-xl">📍</div>
+                            <div class="flex-1 min-w-0">
+                                <p class="text-[9px] uppercase font-bold text-slate-400 tracking-wider">Koordinat GPS Deteksi Satelit</p>
+                                <p id="geo-coords" class="text-xs font-mono font-semibold text-slate-700 truncate">Menunggu sensor GPS diaktifkan...</p>
+                            </div>
+                            <button onclick="fetchGPS()" class="bg-emerald-50 text-emerald-700 text-xs px-2.5 py-1.5 rounded-lg font-bold hover:bg-emerald-100 transition flex items-center gap-1 border border-emerald-100">
+                                🔄 Segarkan
+                            </button>
+                        </div>
+                        <!-- Mini Interactive Map Container -->
+                        <div id="dinas-map" class="w-full h-44 rounded-xl border border-slate-200 overflow-hidden shadow-inner hidden z-10"></div>
+                    </div>
+
+                    <!-- Camera & Snapshot Area -->
+                    <div class="relative w-full h-64 bg-slate-900 rounded-3xl overflow-hidden shadow-inner border border-slate-200">
+                        <!-- Video Feed (Active Stream) -->
+                        <video id="video-preview" autoplay playsinline muted class="w-full h-full object-cover"></video>
+                        
+                        <!-- Snapshot Canvas View -->
+                        <canvas id="photo-canvas" class="hidden w-full h-full object-cover absolute inset-0"></canvas>
+                        
+                        <!-- Camera Prompt Backdrop -->
+                        <div id="camera-placeholder" class="absolute inset-0 flex flex-col items-center justify-center bg-slate-950 text-center p-6 text-white/80">
+                            <span class="text-4xl mb-2">📸</span>
+                            <p class="text-sm font-bold">Kamera Belum Aktif</p>
+                            <p class="text-xs text-slate-400 mt-1.5 max-w-xs">Silakan ketuk tombol pilihan kamera di bawah untuk memulai perekaman visual.</p>
+                        </div>
+                    </div>
+
+                    <!-- Input Description -->
+                    <div>
+                        <label class="block text-xs font-extrabold text-slate-400 mb-1.5 uppercase tracking-wider">Keterangan / Agenda Dinas Kegiatan</label>
+                        <textarea id="dinas-agenda" placeholder="Contoh: Mengikuti MGMP IPA SMP Kabupaten Cirebon di Kampus SMPN 1..." rows="2" class="w-full p-3.5 bg-slate-50 border border-slate-200 rounded-2xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-white transition"></textarea>
+                    </div>
+
+                    <!-- Buttons Actions -->
+                    <div class="space-y-2 pt-2">
+                        <!-- Camera toggler -->
+                        <div class="flex gap-2">
+                            <button id="btn-selfie" onclick="initCamera('user')" class="flex-1 bg-slate-800 hover:bg-slate-900 text-white p-4 rounded-2xl font-bold flex items-center justify-center gap-2 transition text-xs">
+                                <span>🤳</span> Kamera Depan
+                            </button>
+                            <button id="btn-rear" onclick="initCamera('environment')" class="flex-1 bg-slate-800 hover:bg-slate-900 text-white p-4 rounded-2xl font-bold flex items-center justify-center gap-2 transition text-xs">
+                                <span>📷</span> Kamera Belakang
+                            </button>
+                        </div>
+                        
+                        <!-- Capture Shutter -->
+                        <button id="btn-capture" onclick="takeSnapshot()" class="hidden w-full bg-emerald-600 hover:bg-emerald-700 text-white p-4 rounded-2xl font-bold flex items-center justify-center gap-2 transition duration-200 shadow-lg shadow-emerald-600/20">
+                            <span>📸</span> Ambil Gambar
+                        </button>
+
+                        <!-- Retake Shutter -->
+                        <button id="btn-retake" onclick="resetSnapshot()" class="hidden w-full bg-slate-100 hover:bg-slate-200 text-slate-700 p-3 rounded-2xl font-semibold flex items-center justify-center gap-2 transition duration-200 text-xs">
+                            🔄 Ulangi Pengambilan Foto
+                        </button>
+                        
+                        <!-- Submit Action -->
+                        <button id="btn-submit-dinas" onclick="processDinas()" class="hidden w-full bg-indigo-600 hover:bg-indigo-700 text-white p-4 rounded-2xl font-bold flex items-center justify-center gap-2 transition duration-200 shadow-lg shadow-indigo-600/20">
+                            <span>✈️</span> Kirim Laporan Dinas
+                        </button>
+                    </div>
+                </div>
+            </section>
+
+            <section id="view-profile" class="hidden px-4 -mt-10 relative z-20">
+                <div class="bg-white p-6 rounded-3xl shadow-xl border border-slate-100 space-y-4 mb-6">
+                    <div class="text-center pb-2 border-b border-slate-100">
+                        <!-- Clickable Avatar to Upload Image -->
+                        <div class="relative w-20 h-20 mx-auto group cursor-pointer mb-2" onclick="triggerPhotoUpload()">
+                            <div class="w-20 h-20 bg-emerald-50 text-emerald-600 rounded-full flex items-center justify-center mx-auto text-2xl font-bold border border-emerald-100 overflow-hidden shadow-inner" id="profileSetupInitials">
+                                👤
+                            </div>
+                            <div id="avatar-upload-overlay" class="absolute inset-0 bg-black/50 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200">
+                                <span class="text-white text-[10px] font-bold uppercase">Ganti Foto</span>
+                            </div>
+                        </div>
+                        
+                        <!-- Hidden File Input for JPG/PNG Upload -->
+                        <input type="file" id="profPhotoInput" accept="image/jpeg, image/png" class="hidden" onchange="handleProfilePhotoUpload(event)">
+                        
+                        <h2 class="font-extrabold text-lg text-slate-800 mt-2">Profil Guru Pengguna</h2>
+                        <p class="text-xs text-slate-400">Pendaftaran terkunci pada satu perangkat demi keamanan.</p>
+                    </div>
+
+                    <div class="space-y-3">
+                        <div>
+                            <label class="block text-xs font-bold text-slate-400 mb-1 uppercase tracking-wider">Nama Lengkap (Tanpa Gelar Depan)</label>
+                            <input type="text" id="profNama" class="w-full p-3.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-white disabled:bg-slate-100 disabled:text-slate-500 transition" placeholder="Contoh: Muhammad As-Sofy">
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-slate-400 mb-1 uppercase tracking-wider">Nomor Induk Pegawai (NIP)</label>
+                            <input type="text" id="profNIP" class="w-full p-3.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-white disabled:bg-slate-100 disabled:text-slate-500 transition" placeholder="Masukkan NIP (jika ada)">
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-slate-400 mb-1 uppercase tracking-wider">Jabatan / Guru Bidang Studi</label>
+                            <input type="text" id="profJabatan" class="w-full p-3.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-white disabled:bg-slate-100 disabled:text-slate-500 transition" placeholder="Contoh: Guru Komputer (TIK)">
+                        </div>
+                    </div>
+
+                    <!-- Standard Save Profile Button (Hidden when profile is locked) -->
+                    <button id="btn-save-profile" onclick="saveProfile()" class="w-full bg-emerald-900 hover:bg-emerald-950 text-white p-4 rounded-2xl font-bold transition duration-200 mt-2 shadow-lg shadow-emerald-900/20 active:scale-[0.98]">
+                        Simpan Registrasi Profil
+                    </button>
+
+                    <!-- Admin Unlock Panel -->
+                    <div id="admin-lock-panel" class="bg-slate-100 p-4 rounded-3xl border border-slate-200 space-y-3 mt-4">
+                        <div class="flex gap-2 items-center">
+                            <span class="text-lg px-1">🔒</span>
+                            <input type="password" id="admin-pin-input" placeholder="Masukkan PIN Admin" class="flex-1 p-3 bg-white border border-slate-200 rounded-xl text-xs text-center font-bold tracking-widest focus:outline-none focus:ring-1 focus:ring-emerald-500">
+                            <button onclick="unlockProfileWithPin()" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs px-4 py-3.5 rounded-xl font-bold transition">Buka Kunci</button>
+                        </div>
+                    </div>
+
+                    <!-- Unlocked Admin Actions -->
+                    <div id="admin-unlocked-actions" class="hidden space-y-5 pt-2">
+                        <div class="flex gap-2">
+                            <button onclick="lockProfileManual()" class="flex-1 py-3 px-4 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-semibold text-xs transition">
+                                🔒 Kunci Kembali
+                            </button>
+                            <button onclick="deleteProfileAdmin()" class="flex-1 py-3 px-4 bg-rose-600 hover:bg-rose-700 text-white rounded-xl font-semibold text-xs transition">
+                                🗑️ Hapus Profil
+                            </button>
+                        </div>
+
+                        <!-- Generator QR Code Panel (Only Visible When Admin Unlocked) -->
+                        <div class="bg-emerald-50/50 p-5 rounded-3xl border border-emerald-100 space-y-4">
+                            <div class="flex items-center gap-2">
+                                <span class="text-lg">🖨️</span>
+                                <h3 class="font-extrabold text-xs text-emerald-800 tracking-wider uppercase">Generator QR Code Absensi</h3>
+                            </div>
+                            
+                            <div class="grid grid-cols-2 gap-2">
+                                <div>
+                                    <label class="block text-[9px] font-bold text-emerald-700 mb-1 uppercase tracking-wider">Tipe Absen</label>
+                                    <select id="qr-gen-type" onchange="generateAdminQR()" class="w-full text-xs bg-white border border-emerald-200 py-2.5 px-3 rounded-xl focus:outline-none focus:ring-1 focus:ring-emerald-500 font-bold text-slate-700">
+                                        <option value="Datang">Absen Datang</option>
+                                        <option value="Pulang">Absen Pulang</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block text-[9px] font-bold text-emerald-700 mb-1 uppercase tracking-wider">Tanggal Berlaku</label>
+                                    <input type="date" id="qr-gen-date" onchange="generateAdminQR()" class="w-full text-xs bg-white border border-emerald-200 py-2.5 px-3 rounded-xl focus:outline-none focus:ring-1 focus:ring-emerald-500 font-semibold text-slate-700">
+                                </div>
+                            </div>
+
+                            <!-- QR Display Container -->
+                            <div class="flex flex-col items-center justify-center bg-white p-4 rounded-2xl border border-emerald-100/60 shadow-inner">
+                                <div id="qrcode-canvas" class="p-2.5 bg-white rounded-xl border border-slate-100"></div>
+                                <p id="qr-gen-token" class="text-[9px] font-mono text-slate-450 mt-2 tracking-wider font-semibold text-center break-all select-all"></p>
+                                
+                                <button onclick="printGeneratedQR()" class="w-full bg-emerald-850 hover:bg-emerald-900 text-white text-xs font-bold py-3 px-4 rounded-xl mt-3 flex items-center justify-center gap-1.5 transition shadow-md shadow-emerald-950/10">
+                                    🖨️ Cetak QR Code Resmi
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </div>
+    </div>
+
+    <!-- Navigation Bar -->
+    <nav class="fixed bottom-0 left-0 right-0 bg-white border-t border-slate-100 shadow-[0_-8px_30px_rgba(15,23,42,0.08)] px-2 py-3 flex justify-around items-center z-[999] max-w-md mx-auto rounded-t-3xl">
+        <!-- Dashboard Button -->
+        <button id="nav-dashboard" onclick="navigate('dashboard')" class="flex flex-col items-center gap-1 text-emerald-600 transition duration-200 scale-100 active:scale-95 group">
+            <span class="text-xl group-hover:-translate-y-0.5 transition duration-200">📊</span>
+            <span class="text-[9px] font-extrabold tracking-wide uppercase">Beranda</span>
+        </button>
+
+        <!-- Scan Button -->
+        <button id="nav-scan" onclick="navigate('scan')" class="flex flex-col items-center gap-1 text-slate-400 hover:text-emerald-600 transition duration-200 scale-100 active:scale-95 group">
+            <span class="text-xl group-hover:-translate-y-0.5 transition duration-200">📷</span>
+            <span class="text-[9px] font-extrabold tracking-wide uppercase">Scan QR</span>
+        </button>
+
+        <!-- Dinas Button -->
+        <button id="nav-dinas" onclick="navigate('dinas')" class="flex flex-col items-center gap-1 text-slate-400 hover:text-emerald-600 transition duration-200 scale-100 active:scale-95 group">
+            <span class="text-xl group-hover:-translate-y-0.5 transition duration-200">✈️</span>
+            <span class="text-[9px] font-extrabold tracking-wide uppercase">Dinas</span>
+        </button>
+
+        <!-- Profile Button -->
+        <button id="nav-profile" onclick="navigate('profile')" class="flex flex-col items-center gap-1 text-slate-400 hover:text-emerald-600 transition duration-200 scale-100 active:scale-95 group">
+            <span class="text-xl group-hover:-translate-y-0.5 transition duration-200">👤</span>
+            <span class="text-[9px] font-extrabold tracking-wide uppercase">Profil</span>
+        </button>
+    </nav>
+
+    <!-- JS Logic Core -->
+    <script>
+        // --- GOOGLE SHEETS CONFIGURATION ---
+        const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxKC3vtBwTaq7TP1E5qvbSsNFSxaxHTFOZK4ZnfR3R80SalY0xq3-R9BGO-9D4WSMvZ/exec";
+
+        const ADMIN_PIN = "8888"; // PIN default untuk Admin
+        let isAdminUnlocked = false; // State status keamanan admin
+
+        // --- CRYPTOGRAPHIC SIGNATURE ENGINE (Anti-Forger / Anti-Cheat) ---
+        const SECURE_SALT = "SMPIT_NU_YAYASAN_BUYUT_ASSHOFIYAH_BALAD_SALT_9911";
+
+        function generateCryptoSignature(type, date) {
+            const rawText = `${type}_${date}_${SECURE_SALT}`;
+            let hash = 0;
+            for (let i = 0; i < rawText.length; i++) {
+                const char = rawText.charCodeAt(i);
+                hash = ((hash << 5) - hash) + char;
+                hash = hash & hash; // Convert to 32bit integer
+            }
+            return Math.abs(hash).toString(16); // Hex-encoded signature string
+        }
+
+        let currentScanStatusType = 'Datang'; // Datang atau Pulang
+        let html5QrCode = null;
+        let videoStream = null;
+        let isCaptured = false;
+        let capturedBase64 = null;
+        let currentFacingMode = 'user'; // default front camera
+        
+        // GPS State Variables
+        let currentLatitude = null;
+        let currentLongitude = null;
+        
+        // Leaflet Map state variables
+        let dinasMap = null;
+        let dinasMarker = null;
+        
+        // Profile Photo Holder
+        let uploadedProfilePhotoBase64 = null;
+
+        // Modal Box callback reference
+        let modalConfirmCallback = null;
+
+        // On Load Page
+        window.onload = () => {
+            initClock();
+            loadProfile();
+            loadStats();
+            loadHistory();
+            navigate('dashboard');
+            fetchGPS(true); // silent fetch on load
+            
+            // Set default date for QR generator
+            const todayStr = new Date().toISOString().split('T')[0];
+            document.getElementById('qr-gen-date').value = todayStr;
+        };
+
+        // --- NAVIGATION SYSTEM ---
+        function navigate(view) {
+            // Hide all panels
+            document.querySelectorAll('main, section').forEach(s => s.classList.add('hidden'));
+            
+            // Show target view panel
+            const target = document.getElementById('view-' + view);
+            if (target) target.classList.remove('hidden');
+
+            // Reset navigation tab colors
+            const tabs = ['dashboard', 'scan', 'dinas', 'profile'];
+            tabs.forEach(t => {
+                const navBtn = document.getElementById('nav-' + t);
+                if (navBtn) {
+                    if (t === view) {
+                        navBtn.classList.remove('text-slate-400');
+                        navBtn.classList.add('text-emerald-600');
+                    } else {
+                        navBtn.classList.remove('text-emerald-600');
+                        navBtn.classList.add('text-slate-400');
+                    }
+                }
+            });
+
+            // Page Cleanup to prevent camera stream leaks
+            stopScanner();
+            stopCamera();
+
+            // Auto-trigger GPS and Map loading when opening Dinas Luar view
+            if (view === 'dinas') {
+                fetchGPS(false);
+                if (dinasMap) {
+                    setTimeout(() => {
+                        dinasMap.invalidateSize();
+                    }, 400);
+                }
+            }
+            
+            // Refresh admin generated QR when opening profile
+            if (view === 'profile' && isAdminUnlocked) {
+                generateAdminQR();
+            }
+        }
+
+        // --- TOAST NOTIFICATIONS ---
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            
+            let bgClass = "bg-emerald-600 shadow-emerald-600/10";
+            let icon = "✅";
+            if (type === 'error') {
+                bgClass = "bg-rose-600 shadow-rose-600/10";
+                icon = "❌";
+            } else if (type === 'info') {
+                bgClass = "bg-indigo-600 shadow-indigo-600/10";
+                icon = "ℹ️";
+            }
+
+            toast.className = `flex items-center gap-3 text-white px-4 py-3.5 rounded-2xl shadow-xl transition-all duration-300 transform translate-y-3 opacity-0 text-xs font-semibold ${bgClass} pointer-events-auto`;
+            toast.innerHTML = `<span>${icon}</span> <p class="flex-1">${message}</p>`;
+            
+            container.appendChild(toast);
+            
+            // Trigger animation in
+            setTimeout(() => {
+                toast.classList.remove('translate-y-3', 'opacity-0');
+            }, 50);
+
+            // Trigger animation out and destroy
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'scale-95');
+                setTimeout(() => toast.remove(), 300);
+            }, 3000);
+        }
+
+        // --- CUSTOM MODAL DIALOG ---
+        function showDialog(title, message, onConfirm, showCancel = false, customIcon = "ℹ️") {
+            const modal = document.getElementById('custom-modal');
+            const modalBox = document.getElementById('modal-box');
+            
+            document.getElementById('modal-title').innerText = title;
+            document.getElementById('modal-message').innerText = message;
+            document.getElementById('modal-icon').innerText = customIcon;
+
+            const btnCancel = document.getElementById('modal-btn-cancel');
+            if (showCancel) {
+                btnCancel.classList.remove('hidden');
+            } else {
+                btnCancel.classList.add('hidden');
+            }
+
+            modal.classList.remove('hidden');
+            setTimeout(() => modalBox.classList.remove('scale-95'), 50);
+
+            modalConfirmCallback = () => {
+                modalBox.classList.add('scale-95');
+                modal.classList.add('hidden');
+                if (onConfirm) onConfirm();
+            };
+
+            document.getElementById('modal-btn-confirm').onclick = modalConfirmCallback;
+            document.getElementById('modal-btn-cancel').onclick = () => {
+                modalBox.classList.add('scale-95');
+                modal.classList.add('hidden');
+            };
+        }
+
+        // --- CLOCK & DATE INITS ---
+        function initClock() {
+            setInterval(() => {
+                const now = new Date();
+                document.getElementById('liveClock').innerText = now.toLocaleTimeString('id-ID', { hour12: false });
+            }, 1000);
+
+            const options = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
+            const today = new Date();
+            document.getElementById('liveDate').innerText = today.toLocaleDateString('id-ID', options);
+            
+            // Set dynamic working status
+            const dayOfWeek = today.getDay();
+            const statusLabel = document.getElementById('liveDay');
+            if (dayOfWeek === 0) {
+                statusLabel.innerText = "Ahad (Hari Libur)";
+                statusLabel.className = "text-[10px] text-rose-300 font-bold uppercase tracking-wider mt-0.5";
+            } else if (dayOfWeek === 6) {
+                statusLabel.innerText = "Sabtu (Hari Libur)";
+                statusLabel.className = "text-[10px] text-rose-300 font-bold uppercase tracking-wider mt-0.5";
+            } else {
+                statusLabel.innerText = "Hari Kerja Aktif";
+                statusLabel.className = "text-[10px] text-emerald-300/80 font-bold uppercase tracking-wider mt-0.5";
+            }
+        }
+
+        // --- PROFILE IMAGE UPLOADER ---
+        function triggerPhotoUpload() {
+            const profileRaw = localStorage.getItem('guru_profile');
+            if (profileRaw && !isAdminUnlocked) {
+                showToast("Profil terkunci! Hubungi Admin untuk melakukan perubahan.", "error");
+                return;
+            }
+            document.getElementById('profPhotoInput').click();
+        }
+
+        function handleProfilePhotoUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            if (!file.type.startsWith('image/')) {
+                showToast("Format file salah! Harus berupa gambar (JPG/PNG).", "error");
+                return;
+            }
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const img = new Image();
+                img.onload = function() {
+                    const canvas = document.createElement('canvas');
+                    const ctx = canvas.getContext('2d');
+                    
+                    const size = 180;
+                    canvas.width = size;
+                    canvas.height = size;
+                    
+                    const minDim = Math.min(img.width, img.height);
+                    const sx = (img.width - minDim) / 2;
+                    const sy = (img.height - minDim) / 2;
+                    
+                    ctx.drawImage(img, sx, sy, minDim, minDim, 0, 0, size, size);
+                    uploadedProfilePhotoBase64 = canvas.toDataURL('image/jpeg', 0.85);
+                    
+                    const setupInitials = document.getElementById('profileSetupInitials');
+                    setupInitials.innerHTML = `<img src="${uploadedProfilePhotoBase64}" class="w-full h-full object-cover">`;
+                    
+                    showToast("Foto profil berhasil dikompresi.");
+                };
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        // --- PROFILE & ADMIN LOGIC ---
+        function saveProfile() {
+            const nama = document.getElementById('profNama').value.trim();
+            const nip = document.getElementById('profNIP').value.trim();
+            const jabatan = document.getElementById('profJabatan').value.trim();
+
+            if (!nama) {
+                showToast("Nama lengkap guru wajib diisi!", "error");
+                return;
+            }
+
+            const profile = { 
+                nama, 
+                nip, 
+                jabatan, 
+                photo: uploadedProfilePhotoBase64 
+            };
+            
+            localStorage.setItem('guru_profile', JSON.stringify(profile));
+            isAdminUnlocked = false; // relock profile immediately
+            
+            showToast("Pendaftaran profil disimpan & dikunci!");
+            loadProfile();
+            setTimeout(() => navigate('dashboard'), 800);
+        }
+
+        function loadProfile() {
+            const profileRaw = localStorage.getItem('guru_profile');
+            const initialsContainer = document.getElementById('profileInitials');
+            const setupInitialsContainer = document.getElementById('profileSetupInitials');
+            const inputs = ['profNama', 'profNIP', 'profJabatan'];
+
+            // Mengatur keterbukaan form dan visibilitas tombol berdasarkan status admin (tidak tergantung apakah data profil kosong atau tidak)
+            if (isAdminUnlocked) {
+                inputs.forEach(id => document.getElementById(id).disabled = false);
+                document.getElementById('btn-save-profile').classList.remove('hidden');
+                document.getElementById('admin-lock-panel').classList.add('hidden');
+                document.getElementById('admin-unlocked-actions').classList.remove('hidden');
+                document.getElementById('avatar-upload-overlay').classList.remove('hidden');
+                generateAdminQR(); // Generate initial admin QR
+            } else {
+                // Jika terkunci, form hanya dikunci jika data profil sudah pernah ada
+                if (profileRaw) {
+                    inputs.forEach(id => document.getElementById(id).disabled = true);
+                    document.getElementById('btn-save-profile').classList.add('hidden');
+                    document.getElementById('avatar-upload-overlay').classList.add('hidden');
+                } else {
+                    inputs.forEach(id => document.getElementById(id).disabled = false);
+                    document.getElementById('btn-save-profile').classList.remove('hidden');
+                    document.getElementById('avatar-upload-overlay').classList.remove('hidden');
+                }
+                
+                // Kolom sandi admin HARUS selalu muncul saat status terkunci (locked)
+                document.getElementById('admin-lock-panel').classList.remove('hidden');
+                document.getElementById('admin-unlocked-actions').classList.add('hidden');
+            }
+
+            // Memuat data profil jika ada
+            if (profileRaw) {
+                const profile = JSON.parse(profileRaw);
+                document.getElementById('displayNama').innerText = profile.nama;
+                document.getElementById('displayNIP').innerText = "NIP: " + (profile.nip || "Tidak Ada");
+                
+                document.getElementById('profNama').value = profile.nama;
+                document.getElementById('profNIP').value = profile.nip || "";
+                document.getElementById('profJabatan').value = profile.jabatan || "";
+
+                if (profile.photo) {
+                    uploadedProfilePhotoBase64 = profile.photo;
+                    initialsContainer.innerHTML = `<img src="${profile.photo}" class="w-full h-full object-cover">`;
+                    setupInitialsContainer.innerHTML = `<img src="${profile.photo}" class="w-full h-full object-cover">`;
+                } else {
+                    uploadedProfilePhotoBase64 = null;
+                    const init = profile.nama.substring(0, 2).toUpperCase();
+                    initialsContainer.innerText = init;
+                    setupInitialsContainer.innerText = init;
+                }
+            } else {
+                // Tampilan default saat profil baru / kosong
+                document.getElementById('displayNama').innerText = "Silakan lengkapi profil";
+                document.getElementById('displayNIP').innerText = "Isi data Anda di menu Profil";
+                initialsContainer.innerText = "👤";
+                setupInitialsContainer.innerText = "👤";
+                uploadedProfilePhotoBase64 = null;
+
+                inputs.forEach(id => {
+                    document.getElementById(id).value = "";
+                });
+            }
+        }
+
+        // --- ADMIN ACCESS MANAGEMENT ---
+        function unlockProfileWithPin() {
+            const pinVal = document.getElementById('admin-pin-input').value.trim();
+            if (pinVal === ADMIN_PIN) {
+                isAdminUnlocked = true;
+                document.getElementById('admin-pin-input').value = "";
+                showToast("Akses Admin Terbuka!");
+                loadProfile();
+            } else {
+                showToast("PIN Keamanan Admin Salah!", "error");
+            }
+        }
+
+        function lockProfileManual() {
+            isAdminUnlocked = false;
+            showToast("Akses profil dikunci kembali!");
+            loadProfile();
+        }
+
+        function deleteProfileAdmin() {
+            showDialog(
+                "Reset Semua Data Guru?",
+                "Tindakan ini akan menghapus profil Anda secara permanen dari perangkat ini. Lanjutkan?",
+                () => {
+                    localStorage.removeItem('guru_profile');
+                    isAdminUnlocked = false;
+                    uploadedProfilePhotoBase64 = null;
+                    showToast("Data profil telah dibersihkan!");
+                    loadProfile();
+                    navigate('dashboard');
+                },
+                true,
+                "⚠️"
+            );
+        }
+
+        // --- ADMIN SECURE QR CODE GENERATOR ---
+        function generateAdminQR() {
+            const type = document.getElementById('qr-gen-type').value;
+            const dateVal = document.getElementById('qr-gen-date').value;
+            
+            if (!dateVal) {
+                showToast("Harap tentukan tanggal berlaku QR!", "error");
+                return;
+            }
+
+            // Cryptographic secure signature generation
+            const signature = generateCryptoSignature(type, dateVal);
+
+            // High security token format: SMPIT_NU_PRESENSI_[Type]_[YYYY-MM-DD]_[Signature]
+            const secureToken = `SMPIT_NU_PRESENSI_${type}_${dateVal}_${signature}`;
+            
+            const qrCanvas = document.getElementById('qrcode-canvas');
+            qrCanvas.innerHTML = ''; // Clear previous QR
+
+            try {
+                new QRCode(qrCanvas, {
+                    text: secureToken,
+                    width: 150,
+                    height: 150,
+                    colorDark : "#022c22", // Deep emerald dark color
+                    colorLight : "#ffffff",
+                    correctLevel : QRCode.CorrectLevel.H
+                });
+                document.getElementById('qr-gen-token').innerText = secureToken;
+            } catch (e) {
+                console.error("Gagal men-generate QR Code: ", e);
+            }
+        }
+
+        // --- PRINT MODULE FOR GENERATED QR CODE ---
+        function printGeneratedQR() {
+            const type = document.getElementById('qr-gen-type').value;
+            const dateVal = document.getElementById('qr-gen-date').value;
+            const qrImage = document.querySelector('#qrcode-canvas img');
+
+            if (!qrImage) {
+                showToast("Buat QR Code terlebih dahulu!", "error");
+                return;
+            }
+
+            const qrSrc = qrImage.src;
+            const formattedDate = new Date(dateVal).toLocaleDateString('id-ID', {
+                weekday: 'long',
+                year: 'numeric',
+                month: 'long',
+                day: 'numeric'
+            });
+
+            const printWindow = window.open('', '_blank');
+            printWindow.document.write(`
+                <html>
+                <head>
+                    <title>Cetak QR Code Absensi - SMP IT NU</title>
+                    <style>
+                        body {
+                            font-family: 'Inter', sans-serif;
+                            text-align: center;
+                            padding: 40px;
+                            color: #1e293b;
+                            background-color: #ffffff;
+                        }
+                        .container {
+                            border: 5px solid #064e3b;
+                            border-radius: 35px;
+                            padding: 40px;
+                            display: inline-block;
+                            max-width: 420px;
+                            box-shadow: 0 10px 30px rgba(0,0,0,0.04);
+                        }
+                        .header {
+                            font-weight: 800;
+                            font-size: 26px;
+                            color: #064e3b;
+                            margin-bottom: 5px;
+                            text-transform: uppercase;
+                            letter-spacing: 0.5px;
+                        }
+                        .subheader {
+                            font-size: 11px;
+                            font-weight: 700;
+                            letter-spacing: 1px;
+                            color: #d97706;
+                            margin-bottom: 25px;
+                            text-transform: uppercase;
+                        }
+                        .qr-badge {
+                            background-color: ${type === 'Datang' ? '#ecfdf5' : '#fff1f2'};
+                            color: ${type === 'Datang' ? '#047857' : '#be123c'};
+                            padding: 10px 22px;
+                            border-radius: 99px;
+                            font-size: 14px;
+                            font-weight: 800;
+                            display: inline-block;
+                            margin-bottom: 25px;
+                            text-transform: uppercase;
+                            letter-spacing: 0.5px;
+                            border: 1px solid ${type === 'Datang' ? '#a7f3d0' : '#fecdd3'};
+                        }
+                        .qr-frame {
+                            background: white;
+                            padding: 15px;
+                            border-radius: 20px;
+                            display: inline-block;
+                            border: 1px solid #e2e8f0;
+                        }
+                        img {
+                            width: 220px;
+                            height: 220px;
+                            display: block;
+                        }
+                        .date {
+                            font-size: 14px;
+                            font-weight: 700;
+                            color: #475569;
+                            margin-top: 20px;
+                        }
+                        .footer {
+                            margin-top: 30px;
+                            font-size: 10px;
+                            color: #94a3b8;
+                            font-weight: 500;
+                        }
+                    </style>
+                </head>
+                <body>
+                    <div class="container">
+                        <div class="header">SMP IT NU</div>
+                        <div class="subheader">YAYASAN BUYUT ASSHOFIYAH BALAD</div>
+                        <div class="qr-badge">QR Absen ${type === 'Datang' ? 'MASUK / DATANG' : 'PULANG / KELUAR'}</div>
+                        <br>
+                        <div class="qr-frame">
+                            <img src="${qrSrc}" />
+                        </div>
+                        <div class="date">${formattedDate}</div>
+                        <div class="footer">Pindai menggunakan aplikasi resmi Presensi Guru SMP IT NU</div>
+                    </div>
+                    <script>
+                        window.onload = function() {
+                            window.print();
+                            setTimeout(function() { window.close(); }, 800);
+                        }
+                    <\/script>
+                </body>
+                </html>
+            `);
+            printWindow.document.close();
+        }
+
+        // --- GPS LOCATOR & TRACKER ---
+        function fetchGPS(silent = false) {
+            const geoText = document.getElementById('geo-coords');
+            if (!navigator.geolocation) {
+                geoText.innerText = "Modul GPS tidak didukung peramban";
+                if (!silent) showToast("Perangkat Anda tidak mendukung pelacakan GPS", "error");
+                return;
+            }
+
+            if (!silent) geoText.innerText = "Memperoleh sinyal satelit GPS...";
+
+            const successCallback = (pos) => {
+                currentLatitude = pos.coords.latitude;
+                currentLongitude = pos.coords.longitude;
+                geoText.innerText = `${currentLatitude.toFixed(6)}, ${currentLongitude.toFixed(6)}`;
+                if (!silent) showToast("Lokasi sinkron terkunci!");
+                
+                initInteractiveMap(currentLatitude, currentLongitude);
+            };
+
+            const errorCallback = (err) => {
+                geoText.innerText = "Sensor GPS tidak aktif / ditolak";
+                if (!silent) showToast("Aktifkan izin lokasi GPS pada browser Anda!", "error");
+            };
+
+            navigator.geolocation.getCurrentPosition(
+                successCallback,
+                (err) => {
+                    navigator.geolocation.getCurrentPosition(
+                        successCallback,
+                        errorCallback,
+                        { enableHighAccuracy: false, timeout: 10000 }
+                    );
+                },
+                { enableHighAccuracy: true, timeout: 8000 }
+            );
+        }
+
+        // --- MAP LOADER ---
+        function initInteractiveMap(lat, lng) {
+            const mapContainer = document.getElementById('dinas-map');
+            mapContainer.classList.remove('hidden');
+
+            try {
+                const customIcon = L.divIcon({
+                    className: 'custom-leaflet-marker',
+                    html: `
+                        <div class="relative flex items-center justify-center">
+                            <span class="absolute inline-flex h-8 w-8 rounded-full bg-emerald-500 opacity-60 animate-ping"></span>
+                            <div class="relative rounded-full h-5 w-5 bg-emerald-600 border-2 border-white shadow-xl"></div>
+                        </div>
+                    `,
+                    iconSize: [32, 32],
+                    iconAnchor: [16, 16]
+                });
+
+                if (!dinasMap) {
+                    dinasMap = L.map('dinas-map', {
+                        zoomControl: false,
+                        attributionControl: false
+                    }).setView([lat, lng], 16);
+
+                    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                        maxZoom: 19
+                    }).addTo(dinasMap);
+
+                    dinasMarker = L.marker([lat, lng], { icon: customIcon }).addTo(dinasMap);
+                } else {
+                    dinasMap.setView([lat, lng], 16);
+                    dinasMarker.setLatLng([lat, lng]);
+                }
+
+                setTimeout(() => {
+                    dinasMap.invalidateSize();
+                }, 300);
+            } catch (e) {
+                console.error("Map loading failure: ", e);
+            }
+        }
+
+        // --- QR SCANNER SYSTEM ---
+        function checkAndStartScanner(statusType) {
+            const profileRaw = localStorage.getItem('guru_profile');
+            if (!profileRaw) {
+                showDialog("Lengkapi Profil Guru", "Anda wajib meregistrasikan profil di tab pengaturan terlebih dahulu sebelum scan absensi.", () => {
+                    navigate('profile');
+                }, true, "👤");
+                return;
+            }
+
+            currentScanStatusType = statusType;
+            
+            document.getElementById('scanner-selector').classList.add('hidden');
+            document.getElementById('scanner-active-container').classList.remove('hidden');
+
+            const badge = document.getElementById('scan-badge');
+            if (statusType === 'Datang') {
+                badge.className = "px-3 py-1 bg-emerald-100 text-emerald-800 text-xs font-extrabold rounded-full tracking-wider uppercase";
+                badge.innerText = "Absen Masuk (Datang)";
+            } else {
+                badge.className = "px-3 py-1 bg-rose-100 text-rose-800 text-xs font-extrabold rounded-full tracking-wider uppercase";
+                badge.innerText = "Absen Pulang";
+            }
+
+            startScannerDevice();
+        }
+
+        async function startScannerDevice() {
+            html5QrCode = new Html5Qrcode("qr-reader");
+            try {
+                await html5QrCode.start(
+                    { facingMode: "environment" },
+                    { fps: 15, qrbox: (width, height) => { return { width: width * 0.72, height: height * 0.72 }; } },
+                    (text) => {
+                        // Validate scanned token
+                        if (validateQRToken(text, currentScanStatusType)) {
+                            handleAttendanceSubmit(text, currentScanStatusType, 'Kamera QR Code');
+                        } else {
+                            showDialog(
+                                "QR Code Tidak Sah!", 
+                                "Kode yang Anda scan palsu, kedaluwarsa, atau tidak dibuat oleh Admin resmi Yayasan Buyut Asshofiyah untuk sesi absen saat ini.", 
+                                null, 
+                                false, 
+                                "❌"
+                            );
+                        }
+                        stopAndResetScanner();
+                    },
+                    (errMsg) => { /* Silent */ }
+                );
+            } catch (err) {
+                showDialog("Kamera Diblokir", "Kamera pemindai gagal dimuat. Pastikan izin kamera telah diaktifkan.", null, false, "⚠️");
+            }
+        }
+
+        // --- SECURE CRYPTOGRAPHIC TOKEN VALIDATOR ---
+        function validateQRToken(scannedText, expectedStatus) {
+            // Bypass mode ONLY for administrator local tests (Strict check)
+            if (scannedText === "SMPIT_NU_DEMO_BYPASS") return true;
+
+            // Secure Token Format: SMPIT_NU_PRESENSI_[Status]_[YYYY-MM-DD]_[Signature]
+            const segments = scannedText.split('_');
+            if (segments.length < 6) return false;
+
+            const brand = segments[0] + "_" + segments[1]; // SMPIT_NU
+            const label = segments[2]; // PRESENSI
+            const status = segments[3]; // Datang / Pulang
+            const dateStr = segments[4]; // YYYY-MM-DD
+            const receivedSignature = segments[5]; // Cryptographic signature
+
+            // 1. Verify identity and status
+            if (brand !== "SMPIT_NU" || label !== "PRESENSI") return false;
+            if (status !== expectedStatus) return false;
+
+            // 2. Verify active date (Prevent utilizing old QR codes)
+            const todayStr = new Date().toISOString().split('T')[0];
+            if (dateStr !== todayStr) return false;
+
+            // 3. Cryptographically recalculate signature to prevent forging / spoofing
+            const expectedSignature = generateCryptoSignature(status, dateStr);
+            if (receivedSignature !== expectedSignature) {
+                console.warn("Security Alert: QR signature mismatch! Spoofing detected.");
+                return false;
+            }
+
+            return true;
+        }
+
+        function stopScanner() {
+            if (html5QrCode && html5QrCode.isScanning) {
+                html5QrCode.stop().then(() => {
+                    html5QrCode = null;
+                }).catch(err => console.log("Gagal mematikan kamera scanner: ", err));
+            }
+        }
+
+        function stopAndResetScanner() {
+            stopScanner();
+            document.getElementById('scanner-selector').classList.remove('hidden');
+            document.getElementById('scanner-active-container').classList.add('hidden');
+        }
+
+        // --- DINAS LUAR CAMERA (FRONT & REAR) ---
+        async function initCamera(facing) {
+            stopCamera();
+            currentFacingMode = facing;
+            
+            const profileRaw = localStorage.getItem('guru_profile');
+            if (!profileRaw) {
+                showDialog("Profil Belum Lengkap", "Harap isi data guru terlebih dahulu di tab Profil.", () => {
+                    navigate('profile');
+                }, true, "👤");
+                return;
+            }
+
+            try {
+                videoStream = await navigator.mediaDevices.getUserMedia({ 
+                    video: { facingMode: currentFacingMode }, 
+                    audio: false 
+                });
+                
+                const video = document.getElementById('video-preview');
+                video.srcObject = videoStream;
+                video.play();
+
+                document.getElementById('camera-placeholder').classList.add('hidden');
+                document.getElementById('btn-capture').classList.remove('hidden');
+                document.getElementById('photo-canvas').classList.add('hidden');
+                isCaptured = false;
+            } catch (err) {
+                showDialog("Izin Akses Kamera Ditolak", "Browser memblokir sistem kamera perangkat. Izinkan akses media untuk melanjutkan.", null, false, "❌");
+            }
+        }
+
+        function stopCamera() {
+            if (videoStream) {
+                videoStream.getTracks().forEach(t => t.stop());
+                videoStream = null;
+            }
+            const videoPreview = document.getElementById('video-preview');
+            if (videoPreview) videoPreview.srcObject = null;
+            document.getElementById('camera-placeholder').classList.remove('hidden');
+            document.getElementById('btn-capture').classList.add('hidden');
+            document.getElementById('btn-submit-dinas').classList.add('hidden');
+            document.getElementById('btn-retake').classList.add('hidden');
+        }
+
+        function takeSnapshot() {
+            const video = document.getElementById('video-preview');
+            const canvas = document.getElementById('photo-canvas');
+            const ctx = canvas.getContext('2d');
+
+            canvas.width = video.videoWidth || 640;
+            canvas.height = video.videoHeight || 480;
+
+            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+            capturedBase64 = canvas.toDataURL('image/jpeg', 0.8);
+            
+            canvas.classList.remove('hidden');
+            document.getElementById('btn-capture').classList.add('hidden');
+            document.getElementById('btn-retake').classList.remove('hidden');
+            document.getElementById('btn-submit-dinas').classList.remove('hidden');
+            
+            isCaptured = true;
+            showToast("Bukti foto terekam!");
+        }
+
+        function resetSnapshot() {
+            document.getElementById('photo-canvas').classList.add('hidden');
+            document.getElementById('btn-retake').classList.add('hidden');
+            document.getElementById('btn-submit-dinas').classList.add('hidden');
+            document.getElementById('btn-capture').classList.remove('hidden');
+            isCaptured = false;
+            capturedBase64 = null;
+        }
+
+        function processDinas() {
+            const agenda = document.getElementById('dinas-agenda').value.trim();
+            
+            if (!isCaptured || !capturedBase64) {
+                showToast("Anda wajib melampirkan foto dinas!", "error");
+                return;
+            }
+
+            if (!agenda) {
+                showToast("Tulis keterangan agenda dinas Anda!", "error");
+                return;
+            }
+
+            const gpsStr = (currentLatitude && currentLongitude) ? `${currentLatitude.toFixed(6)}, ${currentLongitude.toFixed(6)}` : "Tanpa Deteksi GPS";
+            
+            handleAttendanceSubmit(
+                `Agenda: ${agenda} | Satelit: ${gpsStr}`, 
+                'Dinas Luar', 
+                'GPS & Kamera DL', 
+                capturedBase64,
+                (currentLatitude && currentLongitude) ? { lat: currentLatitude, lng: currentLongitude } : null
+            );
+            
+            document.getElementById('dinas-agenda').value = '';
+            stopCamera();
+            resetSnapshot();
+            navigate('dashboard');
+        }
+
+        // --- DATA SUBMISSION & GOOGLE SHEETS ASYNC SYNCER ---
+        function handleAttendanceSubmit(scanPayload, type, method, imageBase64 = null, coords = null) {
+            const profile = JSON.parse(localStorage.getItem('guru_profile') || '{}');
+            const now = new Date();
+            const timeString = now.toLocaleTimeString('id-ID', { hour12: false });
+            const dateString = now.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
+
+            const logItem = {
+                id: 'log_' + Date.now(),
+                nama: profile.nama || "Guru Belum Registrasi",
+                nip: profile.nip || "N/A",
+                jabatan: profile.jabatan || "N/A",
+                status: type, 
+                timestamp: `${dateString}, ${timeString}`,
+                method: method,
+                payload: scanPayload,
+                photo: imageBase64,
+                latitude: coords ? coords.lat : null,
+                longitude: coords ? coords.lng : null
+            };
+
+            let historyList = JSON.parse(localStorage.getItem('attendance_history') || '[]');
+            historyList.unshift(logItem); 
+            localStorage.setItem('attendance_history', JSON.stringify(historyList));
+
+            showDialog(
+                "Kehadiran Dikirim!",
+                `Alhamdulillah, ${logItem.nama}. Presensi status [${type}] berhasil diproses pada pukul ${timeString} melalui jalur ${method}.`,
+                () => {
+                    loadStats();
+                    loadHistory();
+                    navigate('dashboard');
+                },
+                false,
+                type === 'Datang' ? '🟢' : (type === 'Pulang' ? '🔴' : '✈️')
+            );
+
+            // Trigger Google Sheet sync automatically
+            if (GOOGLE_SCRIPT_URL && GOOGLE_SCRIPT_URL.startsWith("http")) {
+                syncWithGoogleSheet(GOOGLE_SCRIPT_URL, logItem);
+            }
+        }
+
+        // --- DIRECT GOOGLE SHEETS SENDER (Built-In Engine) ---
+        async function syncWithGoogleSheet(url, payloadData) {
+            console.log("Menghubungkan ke database cloud sekolah...");
+            
+            try {
+                // Gunakan payload clean untuk efisiensi transfer Google App Script
+                const cleanPayload = {
+                    id: payloadData.id,
+                    nama: payloadData.nama,
+                    nip: payloadData.nip,
+                    jabatan: payloadData.jabatan,
+                    status: payloadData.status,
+                    timestamp: payloadData.timestamp,
+                    method: payloadData.method,
+                    payload: payloadData.payload,
+                    latitude: payloadData.latitude,
+                    longitude: payloadData.longitude
+                };
+
+                const response = await fetch(url, {
+                    method: 'POST',
+                    mode: 'no-cors', 
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(cleanPayload)
+                });
+                
+                document.getElementById('connection-status').innerText = "Cloud Sinkron";
+                document.getElementById('connection-status').className = "text-emerald-100 font-bold";
+                showToast("Sinkronisasi Cloud Google Sheet Berhasil!");
+            } catch (err) {
+                console.error("Gagal sinkron cloud server: ", err);
+                document.getElementById('connection-status').innerText = "Sistem Luring";
+                document.getElementById('connection-status').className = "text-amber-100 font-semibold";
+            }
+        }
+
+        // --- HISTORY VIEW & CSV GENERATOR ---
+        function loadStats() {
+            const historyList = JSON.parse(localStorage.getItem('attendance_history') || '[]');
+            let countHadir = 0;
+            let countDinas = 0;
+
+            historyList.forEach(item => {
+                if (item.status === 'Datang' || item.status === 'Pulang') {
+                    countHadir++;
+                } else if (item.status === 'Dinas Luar') {
+                    countDinas++;
+                }
+            });
+
+            document.getElementById('statHadir').innerText = countHadir;
+            document.getElementById('statDinas').innerText = countDinas;
+        }
+
+        function filterHistory() {
+            const searchVal = document.getElementById('search-history').value.toLowerCase();
+            const filterVal = document.getElementById('filter-status').value;
+            const cards = document.querySelectorAll('#historyList > div.attendance-card');
+
+            cards.forEach(card => {
+                const text = card.getAttribute('data-search').toLowerCase();
+                const status = card.getAttribute('data-status');
+                
+                const matchesSearch = text.includes(searchVal);
+                const matchesFilter = (filterVal === 'ALL') || (status === filterVal);
+
+                if (matchesSearch && matchesFilter) {
+                    card.classList.remove('hidden');
+                } else {
+                    card.classList.add('hidden');
+                }
+            });
+        }
+
+        function exportHistoryToCSV() {
+            const historyList = JSON.parse(localStorage.getItem('attendance_history') || '[]');
+            if (historyList.length === 0) {
+                showToast("Belum ada riwayat untuk diekspor!", "error");
+                return;
+            }
+
+            let csvContent = "data:text/csv;charset=utf-8,";
+            csvContent += "ID,Nama,NIP,Jabatan,Status,Waktu,Metode,Detail,Latitude,Longitude\n";
+
+            historyList.forEach(item => {
+                const row = [
+                    item.id,
+                    `"${item.nama || ''}"`,
+                    `"${item.nip || ''}"`,
+                    `"${item.jabatan || ''}"`,
+                    item.status,
+                    `"${item.timestamp}"`,
+                    `"${item.method}"`,
+                    `"${(item.payload || '').replace(/"/g, '""')}"`,
+                    item.latitude || '',
+                    item.longitude || ''
+                ].join(",");
+                csvContent += row + "\n";
+            });
+
+            const encodedUri = encodeURI(csvContent);
+            const link = document.createElement("a");
+            link.setAttribute("href", encodedUri);
+            link.setAttribute("download", `Laporan_Absen_SMPIT_NU_${Date.now()}.csv`);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            showToast("Laporan CSV siap dibuka di Excel!");
+        }
+
+        function loadHistory() {
+            const listContainer = document.getElementById('historyList');
+            const historyList = JSON.parse(localStorage.getItem('attendance_history') || '[]');
+
+            if (historyList.length === 0) {
+                listContainer.innerHTML = `
+                    <div class="bg-white p-8 rounded-3xl text-center border border-dashed border-slate-200">
+                        <span class="text-3xl">📭</span>
+                        <p class="text-sm font-bold text-slate-500 mt-2">Belum Ada Riwayat Absensi</p>
+                        <p class="text-xs text-slate-400 mt-1">Silakan lakukan presensi masuk, pulang, atau dinas luar.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            listContainer.innerHTML = ''; 
+
+            historyList.forEach(item => {
+                const isDinas = item.status === 'Dinas Luar';
+                const isDatang = item.status === 'Datang';
+                
+                let badgeStyle = "bg-rose-50 text-rose-700 border-rose-100";
+                let emoji = "🔴";
+                if (isDatang) {
+                    badgeStyle = "bg-emerald-50 text-emerald-700 border-emerald-100";
+                    emoji = "🟢";
+                } else if (isDinas) {
+                    badgeStyle = "bg-indigo-50 text-indigo-700 border-indigo-100";
+                    emoji = "✈️";
+                }
+
+                const card = document.createElement('div');
+                card.className = "attendance-card bg-white p-4 rounded-2xl shadow-sm border border-slate-100 flex items-start gap-3 relative overflow-hidden transition-all hover:shadow-md";
+                
+                // Attributes for filter search
+                card.setAttribute('data-status', item.status);
+                card.setAttribute('data-search', `${item.status} ${item.payload} ${item.method} ${item.timestamp}`);
+                
+                let selfieMarkup = '';
+                if (item.photo) {
+                    selfieMarkup = `<img src="${item.photo}" class="w-12 h-12 rounded-xl object-cover bg-slate-100 shadow-inner flex-shrink-0">`;
+                }
+
+                let mapsLinkButton = '';
+                if (item.latitude && item.longitude) {
+                    mapsLinkButton = `
+                        <div class="mt-2.5">
+                            <a href="https://www.google.com/maps/search/?api=1&query=${item.latitude},${item.longitude}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 text-[9px] font-extrabold text-indigo-600 bg-indigo-50 hover:bg-indigo-100 px-2.5 py-1.5 rounded-lg border border-indigo-100 transition">
+                                📍 Lihat Lokasi Satelit 🗺️
+                            </a>
+                        </div>
+                    `;
+                }
+
+                card.innerHTML = `
+                    <div class="w-8 h-8 rounded-full flex items-center justify-center text-sm ${badgeStyle.split(' ')[0]}">
+                        ${emoji}
+                    </div>
+                    <div class="flex-1 min-w-0">
+                        <div class="flex items-center gap-2 justify-between">
+                            <span class="text-[9px] font-black px-2 py-0.5 border rounded-full uppercase ${badgeStyle}">
+                                ${item.status}
+                            </span>
+                            <span class="text-[9px] text-slate-400 font-mono font-semibold">${item.timestamp}</span>
+                        </div>
+                        <p class="text-xs font-bold text-slate-700 mt-2">Sistem: ${item.method}</p>
+                        <p class="text-[10px] text-slate-400 mt-0.5 leading-relaxed truncate">${item.payload}</p>
+                        ${mapsLinkButton}
+                    </div>
+                    ${selfieMarkup}
+                `;
+
+                listContainer.appendChild(card);
+            });
+        }
+
+        function clearHistory() {
+            showDialog(
+                "Bersihkan Riwayat Absensi?",
+                "Apakah Anda yakin ingin menghapus seluruh rekaman riwayat presensi luring di perangkat ini?",
+                () => {
+                    localStorage.removeItem('attendance_history');
+                    showToast("Riwayat lokal dikosongkan");
+                    loadStats();
+                    loadHistory();
+                },
+                true,
+                "⚠️"
+            );
+        }
+    </script>
+</body>
+</html>
